@@ -1,5 +1,5 @@
 
-name: Extract ZIP to Repository
+name: Extract Windows Project ZIP
 
 on:
   workflow_dispatch:
@@ -15,40 +15,88 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find ZIP
-        id: zip
+      - name: Check ZIP file
+        shell: bash
         run: |
-          FILE=$(find . -type f -iname '*.zip' \
-            -not -path './.git/*' | head -n 1)
+          set -euo pipefail
 
-          if [ -z "$FILE" ]; then
-            echo "No ZIP file found!"
+          ZIP_FILE="Windows11-On-Mobile-main (1).zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::ZIP file not found: $ZIP_FILE"
+            echo "Files in repository root:"
+            ls -la
             exit 1
           fi
 
-          echo "Found ZIP: $FILE"
-          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "ZIP file found successfully."
 
-      - name: Extract ZIP
+      - name: Extract project files
+        shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/extracted"
+          set -euo pipefail
 
-          unzip -q "${{ steps.zip.outputs.file }}" \
-            -d "$RUNNER_TEMP/extracted"
+          ZIP_FILE="Windows11-On-Mobile-main (1).zip"
+          TEMP_DIR="$RUNNER_TEMP/windows_project"
 
-          cp -a "$RUNNER_TEMP/extracted/." .
+          mkdir -p "$TEMP_DIR"
+          unzip -q "$ZIP_FILE" -d "$TEMP_DIR"
 
-          echo "Extraction completed!"
+          mapfile -t ENTRIES < <(
+            find "$TEMP_DIR" -mindepth 1 -maxdepth 1
+          )
 
-      - name: Commit extracted files
+          if [ "${#ENTRIES[@]}" -eq 0 ]; then
+            echo "::error::ZIP archive is empty."
+            exit 1
+          fi
+
+          SOURCE_DIR="$TEMP_DIR"
+
+          if [ "${#ENTRIES[@]}" -eq 1 ] && [ -d "${ENTRIES[0]}" ]; then
+            SOURCE_DIR="${ENTRIES[0]}"
+          fi
+
+          if [ -z "$(find "$SOURCE_DIR" -mindepth 1 -print -quit)" ]; then
+            echo "::error::No project files found after extraction."
+            exit 1
+          fi
+
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/workflows/Extra.yml' \
+            "$SOURCE_DIR/" ./
+
+          echo "Project files extracted successfully."
+          echo "Repository contents:"
+          ls -la
+
+      - name: Verify project files
+        shell: bash
         run: |
+          set -euo pipefail
+
+          if [ ! -f "settings.gradle" ] &&
+             [ ! -f "settings.gradle.kts" ] &&
+             [ ! -f "build.gradle" ] &&
+             [ ! -f "build.gradle.kts" ]; then
+            echo "::warning::Gradle files were not found in the repository root."
+            echo "The project may have a different folder structure."
+          else
+            echo "Gradle project files detected."
+          fi
+
+      - name: Save extracted files
+        shell: bash
+        run: |
+          set -euo pipefail
+
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A
-
-          git commit -m "Extract Windows project ZIP" || \
-            echo "No changes to commit"
+          git commit -m "Extract Windows project files" || {
+            echo "No new changes to commit."
+          }
 
           git push
