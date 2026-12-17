@@ -1,0 +1,42 @@
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 37.2
+        run: |
+          sdkmanager "platforms;android-37-ext2" "build-tools;37.0.0"
+
+      - name: Grant Gradle permission
+        run: chmod +x ./gradlew
+
+      - name: Build Release APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pane-Android-APK
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
