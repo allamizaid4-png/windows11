@@ -22,17 +22,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install required Android SDK packages
+      - name: Configure Android SDK
+        shell: bash
         run: |
-          sdkmanager --install \
-            "platforms;android-37.2" \
-            "build-tools;36.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "Android SDK path was not found"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "Using Android SDK at: $SDK_ROOT"
+          command -v sdkmanager
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses
+        shell: bash
+        run: |
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
+
+      - name: Install required SDK packages
+        shell: bash
+        run: |
+          sdkmanager --sdk_root="$ANDROID_HOME" --install \
+            "platforms;android-37.2" \
+            "build-tools;36.0.0" \
+            "platform-tools"
+
+      - name: Verify Android SDK
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
+          test -d "$ANDROID_HOME/build-tools/36.0.0"
 
       - name: Verify project files
         run: |
@@ -42,7 +61,8 @@ jobs:
           chmod +x gradlew
 
       - name: Build Release APK
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        run: |
+          ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
