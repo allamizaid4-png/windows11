@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   build:
+    name: Build Pane Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -20,18 +21,33 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
-        run: sdkmanager "platforms;android-37-ext2"
-          sdkmanager "platforms;android-37-ext2" "build-tools;37.0.0"
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Grant Gradle permission
-        run: chmod +x ./gradlew
+      - name: Accept Android SDK licenses
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses || true
+
+      - name: Install Android SDK Platform
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-37-ext2"
+
+      - name: Verify project files
+        run: |
+          test -f gradlew
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          chmod +x gradlew
 
       - name: Build Release APK
-        run: ./gradlew --no-daemon assembleRelease
+        run: |
+          ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -39,3 +55,4 @@ jobs:
           name: Pane-Android-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 7
