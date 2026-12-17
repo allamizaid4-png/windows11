@@ -7,10 +7,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pane-android-apk
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build Pane Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout source
@@ -21,48 +26,82 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Configure Android SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+
+      - name: Install required Android SDK packages
         shell: bash
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-          if [ -z "$SDK_ROOT" ]; then
-            echo "Android SDK path was not found"
-            exit 1
-          fi
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "Using Android SDK at: $SDK_ROOT"
-          command -v sdkmanager
+          set -euo pipefail
 
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
-
-      - name: Install required SDK packages
-        shell: bash
-        run: |
-          sdkmanager --sdk_root="$ANDROID_HOME" --install \
+          sdkmanager --install \
             "platforms;android-37.2" \
-            "build-tools;36.0.0" \
-            "platform-tools"
+            "build-tools;36.0.0"
 
       - name: Verify Android SDK
+        shell: bash
         run: |
+          set -euo pipefail
+
+          echo "Android SDK: $ANDROID_HOME"
+
           test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
           test -d "$ANDROID_HOME/build-tools/36.0.0"
 
-      - name: Verify project files
+          sdkmanager --list_installed
+
+      - name: Verify project structure
+        shell: bash
         run: |
+          set -euo pipefail
+
           test -f gradlew
           test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f gradle/wrapper/gradle-wrapper.properties
+          test -f gradle/libs.versions.toml
           test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+
           chmod +x gradlew
 
-      - name: Build Release APK
+      - name: Verify Java and Gradle
+        shell: bash
         run: |
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          set -euo pipefail
+          java -version
+          ./gradlew --version
+
+      - name: Build Release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            assembleRelease
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK_DIR="app/build/outputs/apk/release"
+
+          if ! find "$APK_DIR" -maxdepth 1 -type f \
+            -name '*.apk' -print -quit | grep -q .; then
+            echo "ERROR: Release APK was not generated."
+            exit 1
+          fi
+
+          find "$APK_DIR" -maxdepth 1 -type f \
+            -name '*.apk' -exec ls -lh {} \;
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
