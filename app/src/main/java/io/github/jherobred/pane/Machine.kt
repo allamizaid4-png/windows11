@@ -324,7 +324,8 @@ fun MachineScreen(onHome: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     icon = Glyphs.Disc
                 ) {
-                    view?.type("fs0:\\efi\\boot\\bootaa64.efi\n")
+                    // The Windows ISO is mapped as FS1 on this USB layout; FS0 is the setup disc.
+                    view?.type("fs1:\\efi\\boot\\bootaa64.efi\n")
                 }
 
                 Spacer(Modifier.height(6.dp))
