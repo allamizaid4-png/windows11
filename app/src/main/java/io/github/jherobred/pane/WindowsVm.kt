@@ -60,9 +60,17 @@ object WindowsVm {
     fun isDiskFresh(ctx: Context) =
         File(dir(ctx), "disk.qcow2").length() < (200L shl 20)
 
+    private const val PREF_FIRMWARE_INITIALIZED = "firmware_initialized"
+
+    /** Reset old, empty VMs at most once; never overwrite UEFI NVRAM on every app launch. */
     fun resetFirmware(ctx: Context) {
-        File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
-            .copyTo(File(dir(ctx), "vars.fd"), overwrite = true)
+        val p = prefs(ctx)
+        if (p.getBoolean(PREF_FIRMWARE_INITIALIZED, false)) return
+
+        val source = File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
+        check(source.isFile) { "The UEFI variable template is missing: ${source.path}" }
+        source.copyTo(File(dir(ctx), "vars.fd"), overwrite = true)
+        p.edit().putBoolean(PREF_FIRMWARE_INITIALIZED, true).apply()
     }
 
     suspend fun create(
@@ -97,6 +105,7 @@ object WindowsVm {
 
         File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
             .copyTo(File(dir, "vars.fd"), overwrite = true)
+        prefs(ctx).edit().putBoolean(PREF_FIRMWARE_INITIALIZED, true).apply()
 
         // Build the installer media before creating the final disk. If ISO preparation fails,
         // the user can retry without being left with a half-created disk that blocks setup.
@@ -214,12 +223,13 @@ object WindowsVm {
         // Removing both CD images on later boots prevents re-entering Windows Setup.
         if (!isInstalled(ctx)) {
             iso(ctx)?.let {
-                // Present Windows as a USB CD-ROM so UEFI can boot it as removable media.
+                // Keep this as USB storage, but do not set bootindex: EDK2 on ARM can
+                // drop the installer from its boot list when a bootindex hint is supplied.
                 args += listOf(
                     "-drive",
                     "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}",
                     "-device",
-                    "usb-storage,drive=install,bootindex=1"
+                    "usb-storage,drive=install"
                 )
             }
 
