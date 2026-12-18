@@ -71,6 +71,21 @@ jobs:
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
 
+          WINDOWS_VM="app/src/main/java/io/github/jherobred/pane/WindowsVm.kt"
+          MACHINE="app/src/main/java/io/github/jherobred/pane/Machine.kt"
+          if grep -Fq 'usb-storage,drive=install,bootindex=' "$WINDOWS_VM"; then
+            echo "::error::Do not assign bootindex to the ARM USB installer; EDK2 may drop it."
+            exit 1
+          fi
+          grep -Fq 'usb-storage,drive=install' "$WINDOWS_VM"
+          grep -Fq 'PREF_FIRMWARE_INITIALIZED' "$WINDOWS_VM"
+          grep -Fq 'view?.type("fs1:' "$MACHINE"
+          if grep -Fq 'view?.type("fs0:' "$MACHINE"; then
+            echo "::error::The installer recovery button must not hard-code FS0."
+            exit 1
+          fi
+          echo "Verified: ARM USB boot order, FS1 recovery path, and one-time UEFI NVRAM reset."
+
           chmod +x gradlew
 
       - name: Verify Java and Gradle
