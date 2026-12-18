@@ -16,7 +16,7 @@ Phones don't let apps use hardware virtualization. That includes the Snapdragon 
 - Booting takes minutes, every click lags, and animations inside Windows stutter.
 - A faster phone helps a lot. A Snapdragon 8 Gen 2 or better is recommended. A Helio G99 works, but more slowly.
 
-v0.1.0 is tested on the Android emulator: engine install, VM creation, UEFI boot, display, keyboard and power controls all work. A full Windows install on a real phone has **not** been tested yet.
+This repository's automated workflow builds the APK and checks its package, signature and ARM64 native runtime. It does **not** boot Windows. The original v0.1.0 emulator tests covered engine install, VM creation, UEFI boot, display, keyboard and power controls; a full Windows installation on a physical tablet has not been verified.
 
 ## What you need
 
@@ -27,7 +27,7 @@ v0.1.0 is tested on the Android emulator: engine install, VM creation, UEFI boot
 
 ## Install
 
-1. Download `Pane-0.1.0.apk` from [Releases](../../releases) and install it.
+1. Open the [Build Android APK workflow](https://github.com/allamizaid4-png/windows11/actions/workflows/Build-APK.yml), select the latest successful run, and download its `Pane-Android-APK` artifact.
    Android may warn that the app targets an older Android version. That is on purpose: see [How it works](#how-it-works).
 2. Open Pane, tap **Set up**, then **Download engine**.
 3. Download the Windows 11 Arm64 ISO in your browser, keep it in Downloads, and pick it in Pane.
