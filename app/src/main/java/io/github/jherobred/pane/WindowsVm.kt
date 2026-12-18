@@ -183,11 +183,8 @@ object WindowsVm {
             "-audiodev", "none,id=snd",
             "-device", "usb-audio,audiodev=snd",
 
-            // SCSI controller for the Windows installer ISO.
-            "-device", "virtio-scsi-pci,id=scsihw0",
-
-            "-device", "nvme,drive=disk,serial=pane0",
             "-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
+            "-device", "nvme,drive=disk,serial=pane0",
 
             "-nic", "user,model=virtio-net-pci",
             "-vnc", "unix:$d/vnc.sock,audiodev=snd",
@@ -197,18 +194,20 @@ object WindowsVm {
         )
 
         iso(ctx)?.let {
+            // Present the Windows installer as a USB CD-ROM. The tablet already has an
+            // xHCI controller, and this also gives UEFI a standard removable boot device.
             args += listOf(
                 "-drive",
                 "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}",
                 "-device",
-                "scsi-cd,bus=scsihw0.0,drive=install,bootindex=1"
+                "usb-storage,drive=install,bootindex=1"
             )
         }
 
         if (File(d, "setup.iso").exists()) {
             args += listOf(
-                "-device", "usb-storage,drive=setup",
-                "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso"
+                "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso",
+                "-device", "usb-storage,drive=setup"
             )
         }
 
