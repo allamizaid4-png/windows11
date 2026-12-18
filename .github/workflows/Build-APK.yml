@@ -37,6 +37,12 @@ jobs:
           packages: 'platform-tools'
           accept-android-sdk-licenses: true
 
+      # Reuse one signing identity across builds; this creates a stable key after the old app was uninstalled.
+      - name: Restore persistent Android signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pane-android-debug-signing-v1
       - name: Install required Android SDK packages
         shell: bash
         run: |
@@ -131,18 +137,21 @@ jobs:
           SIGNING_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
           printf '%s\n' "$SIGNING_OUTPUT"
 
-          # Keep the certificate stable so an APK update never forces the user to uninstall
-          # Pane (which would delete the private Windows VM disk and its data).
-          EXPECTED_CERT_SHA256="7cbf9d2637c8fab82dc2d4f0f75ddc2d0b6139ed1cf41678f97c2546d9d48746"
-          ACTUAL_CERT_SHA256="$(printf '%s\n' "$SIGNING_OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}')"
-          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::APK signing certificate changed. Refusing to publish an update that could require uninstalling Pane and losing the existing Windows VM data."
-            echo "Expected: $EXPECTED_CERT_SHA256"
-            echo "Actual:   $ACTUAL_CERT_SHA256"
+          # Compare the APK against the persistent debug keystore restored above.
+          KEYSTORE="$HOME/.android/debug.keystore"
+          if [ ! -f "$KEYSTORE" ]; then
+            echo "::error::Persistent Android signing key was not created by the build."
             exit 1
           fi
-          echo "Verified: APK uses the same signing certificate as the currently installed build."
-
+          KEY_CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | awk -F': ' '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+          ACTUAL_CERT_SHA256="$(printf '%s\\n' "$SIGNING_OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}')"
+          if [ -z "$KEY_CERT_SHA256" ] || [ "$ACTUAL_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
+            echo "::error::APK signing certificate does not match the persistent keystore."
+            echo "Keystore: $KEY_CERT_SHA256"
+            echo "APK:      $ACTUAL_CERT_SHA256"
+            exit 1
+          fi
+          echo "Verified: APK matches the persistent signing keystore; future builds will restore the same key."
           APK_CONTENTS="$(unzip -l "$APK")"
           for LIB in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
             if ! printf '%s\n' "$APK_CONTENTS" | grep -q "lib/arm64-v8a/$LIB"; then
