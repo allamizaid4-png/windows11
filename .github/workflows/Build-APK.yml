@@ -1,8 +1,11 @@
 
-name: Build Android APK
+name: Build Android APK and verify signing
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/preserve-existing-windows-disk
 
 permissions:
   contents: read
@@ -34,6 +37,12 @@ jobs:
           packages: 'platform-tools'
           accept-android-sdk-licenses: true
 
+      # Reuse one signing identity across builds; this creates a stable key after the old app was uninstalled.
+      - name: Restore persistent Android signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pane-android-debug-signing-v1
       - name: Install required Android SDK packages
         shell: bash
         run: |
@@ -68,6 +77,21 @@ jobs:
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
 
+          WINDOWS_VM="app/src/main/java/io/github/jherobred/pane/WindowsVm.kt"
+          MACHINE="app/src/main/java/io/github/jherobred/pane/Machine.kt"
+          if grep -Fq 'usb-storage,drive=install,bootindex=' "$WINDOWS_VM"; then
+            echo "::error::Do not assign bootindex to the ARM USB installer; EDK2 may drop it."
+            exit 1
+          fi
+          grep -Fq 'usb-storage,drive=install' "$WINDOWS_VM"
+          grep -Fq 'PREF_FIRMWARE_INITIALIZED' "$WINDOWS_VM"
+          grep -Fq 'view?.type("fs1:' "$MACHINE"
+          if grep -Fq 'view?.type("fs0:' "$MACHINE"; then
+            echo "::error::The installer recovery button must not hard-code FS0."
+            exit 1
+          fi
+          echo "Verified: ARM USB boot order, FS1 recovery path, and one-time UEFI NVRAM reset."
+
           chmod +x gradlew
 
       - name: Verify Java and Gradle
@@ -94,14 +118,48 @@ jobs:
 
           APK_DIR="app/build/outputs/apk/release"
 
-          if ! find "$APK_DIR" -maxdepth 1 -type f \
-            -name '*.apk' -print -quit | grep -q .; then
+          APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
             echo "ERROR: Release APK was not generated."
             exit 1
           fi
 
-          find "$APK_DIR" -maxdepth 1 -type f \
-            -name '*.apk' -exec ls -lh {} \;
+          echo "APK: $APK"
+          ls -lh "$APK"
+          sha256sum "$APK"
+
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^native-code:"
+          SIGNING_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$SIGNING_OUTPUT"
+
+          # Compare the APK against the persistent debug keystore restored above.
+          KEYSTORE="$HOME/.android/debug.keystore"
+          if [ ! -f "$KEYSTORE" ]; then
+            echo "::error::Persistent Android signing key was not created by the build."
+            exit 1
+          fi
+          KEY_CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | awk -F': ' '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+          ACTUAL_CERT_SHA256="$(printf '%s\\n' "$SIGNING_OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}')"
+          if [ -z "$KEY_CERT_SHA256" ] || [ "$ACTUAL_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
+            echo "::error::APK signing certificate does not match the persistent keystore."
+            echo "Keystore: $KEY_CERT_SHA256"
+            echo "APK:      $ACTUAL_CERT_SHA256"
+            exit 1
+          fi
+          echo "Verified: APK matches the persistent signing keystore; future builds will restore the same key."
+          APK_CONTENTS="$(unzip -l "$APK")"
+          for LIB in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+            if ! printf '%s\n' "$APK_CONTENTS" | grep -q "lib/arm64-v8a/$LIB"; then
+              echo "::error::Missing required ARM64 runtime library: $LIB"
+              exit 1
+            fi
+          done
+          echo "Verified: signed APK contains all required ARM64 proot runtime libraries."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

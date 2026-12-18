@@ -60,9 +60,17 @@ object WindowsVm {
     fun isDiskFresh(ctx: Context) =
         File(dir(ctx), "disk.qcow2").length() < (200L shl 20)
 
+    private const val PREF_FIRMWARE_INITIALIZED = "firmware_initialized"
+
+    /** Reset old, empty VMs at most once; never overwrite UEFI NVRAM on every app launch. */
     fun resetFirmware(ctx: Context) {
-        File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
-            .copyTo(File(dir(ctx), "vars.fd"), overwrite = true)
+        val p = prefs(ctx)
+        if (p.getBoolean(PREF_FIRMWARE_INITIALIZED, false)) return
+
+        val source = File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
+        check(source.isFile) { "The UEFI variable template is missing: ${source.path}" }
+        source.copyTo(File(dir(ctx), "vars.fd"), overwrite = true)
+        p.edit().putBoolean(PREF_FIRMWARE_INITIALIZED, true).apply()
     }
 
     suspend fun create(
@@ -73,33 +81,61 @@ object WindowsVm {
         password: String
     ) = withContext(Dispatchers.IO) {
         val dir = dir(ctx)
-        Engine.deleteTree(dir)
-        File(dir, "setup").mkdirs()
+        val existingDisk = File(dir, "disk.qcow2")
+        require(!existingDisk.exists()) {
+            "A Windows virtual disk already exists. Pane kept it untouched; continue the existing setup instead."
+        }
+        require(iso.isFile && iso.canRead()) { "The Windows ISO is missing or cannot be read." }
 
-        File(dir, "setup/autounattend.xml").writeText(
-            unattend(edition, user, password, language(iso.name))
-        )
+        dir.mkdirs()
+        val setupDir = File(dir, "setup")
+        if (setupDir.exists()) Engine.deleteTree(setupDir)
+        setupDir.mkdirs()
 
-        File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
-            .copyTo(File(dir, "vars.fd"))
-
-        Engine.run(
-            Engine.proot(
-                ctx,
-                listOf(
-                    "qemu-img", "create", "-f", "qcow2",
-                    "${dir.path}/disk.qcow2", "128G"
-                ),
-                listOf(dir.path)
-            )
-        )
-
-        prepareSetupDisc(ctx)
-
+        // Persist the ISO before creating the disk. If setup-disc creation is interrupted,
+        // the existing VM can still find its Windows installer on the next launch.
         prefs(ctx).edit()
             .putString("iso", iso.canonicalPath)
             .putBoolean("installed", false)
             .apply()
+
+        File(setupDir, "autounattend.xml").writeText(
+            unattend(edition, user, password, language(iso.name))
+        )
+
+        File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
+            .copyTo(File(dir, "vars.fd"), overwrite = true)
+        prefs(ctx).edit().putBoolean(PREF_FIRMWARE_INITIALIZED, true).apply()
+
+        // Build the installer media before creating the final disk. If ISO preparation fails,
+        // the user can retry without being left with a half-created disk that blocks setup.
+        prepareSetupDisc(ctx)
+
+        // Create into a temporary file and atomically publish it only after qemu-img succeeds.
+        // A stale temporary file is safe to replace; disk.qcow2 is never overwritten.
+        val stagingDisk = File(dir, "disk.qcow2.creating")
+        stagingDisk.delete()
+        try {
+            Engine.run(
+                Engine.proot(
+                    ctx,
+                    listOf(
+                        "qemu-img", "create", "-f", "qcow2",
+                        stagingDisk.path, "128G"
+                    ),
+                    listOf(dir.path)
+                )
+            )
+            check(stagingDisk.isFile && stagingDisk.length() > 0L) {
+                "QEMU did not create a valid temporary virtual disk."
+            }
+            check(stagingDisk.renameTo(existingDisk)) {
+                "Could not finalize the new virtual disk. The existing Windows disk was not changed."
+            }
+        } catch (e: Exception) {
+            stagingDisk.delete()
+            throw e
+        }
     }
 
     fun prepareSetupDisc(ctx: Context) {
@@ -173,11 +209,8 @@ object WindowsVm {
             "-audiodev", "none,id=snd",
             "-device", "usb-audio,audiodev=snd",
 
-            // SCSI controller for the Windows installer ISO.
-            "-device", "virtio-scsi-pci,id=scsihw0",
-
-            "-device", "nvme,drive=disk,serial=pane0",
             "-drive", "if=none,id=disk,format=qcow2,file=$d/disk.qcow2,cache=writeback,discard=unmap,detect-zeroes=unmap",
+            "-device", "nvme,drive=disk,serial=pane0",
 
             "-nic", "user,model=virtio-net-pci",
             "-vnc", "unix:$d/vnc.sock,audiodev=snd",
@@ -186,20 +219,26 @@ object WindowsVm {
             "-serial", "none",
         )
 
-        iso(ctx)?.let {
-            args += listOf(
-                "-drive",
-                "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}",
-                "-device",
-                "scsi-cd,bus=scsihw0.0,drive=install,bootindex=1"
-            )
-        }
+        // Installer media is needed only until the user confirms the first Windows desktop.
+        // Removing both CD images on later boots prevents re-entering Windows Setup.
+        if (!isInstalled(ctx)) {
+            iso(ctx)?.let {
+                // Keep this as USB storage, but do not set bootindex: EDK2 on ARM can
+                // drop the installer from its boot list when a bootindex hint is supplied.
+                args += listOf(
+                    "-drive",
+                    "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}",
+                    "-device",
+                    "usb-storage,drive=install"
+                )
+            }
 
-        if (File(d, "setup.iso").exists()) {
-            args += listOf(
-                "-device", "usb-storage,drive=setup",
-                "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso"
-            )
+            if (File(d, "setup.iso").exists()) {
+                args += listOf(
+                    "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso",
+                    "-device", "usb-storage,drive=setup"
+                )
+            }
         }
 
         return args
