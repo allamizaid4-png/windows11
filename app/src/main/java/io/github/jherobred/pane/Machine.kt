@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -304,29 +305,40 @@ fun MachineScreen(onHome: () -> Unit) {
                 }
             }
 
-            Row(
+            Column(
                 Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
                     .safeDrawingPadding()
-                    .padding(16.dp)
+                    .padding(12.dp)
                     .glass(RoundedCornerShape(22.dp), strong = true)
-                    .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     "Installing Windows · $minutes min",
                     color = Pane.Ink,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.height(8.dp))
 
-                GhostButton("At Shell>? Start installer", icon = Glyphs.Disc) {
+                GhostButton(
+                    "At Shell>? Start installer",
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Glyphs.Disc
+                ) {
                     view?.type("fs0:\\efi\\boot\\bootaa64.efi\n")
                 }
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.height(6.dp))
 
-                GhostButton("I see the desktop", icon = Glyphs.Check) {
+                GhostButton(
+                    "I see the desktop",
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Glyphs.Check
+                ) {
                     WindowsVm.markInstalled(ctx)
                     installed = true
                 }
