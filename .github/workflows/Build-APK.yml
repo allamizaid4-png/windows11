@@ -1,5 +1,5 @@
 
-name: Build Android APK
+name: Build Android APK and verify signing
 
 on:
   workflow_dispatch:
