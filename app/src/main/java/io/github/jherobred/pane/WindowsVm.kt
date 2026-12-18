@@ -98,18 +98,35 @@ object WindowsVm {
         File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
             .copyTo(File(dir, "vars.fd"), overwrite = true)
 
-        Engine.run(
-            Engine.proot(
-                ctx,
-                listOf(
-                    "qemu-img", "create", "-f", "qcow2",
-                    "${dir.path}/disk.qcow2", "128G"
-                ),
-                listOf(dir.path)
-            )
-        )
-
+        // Build the installer media before creating the final disk. If ISO preparation fails,
+        // the user can retry without being left with a half-created disk that blocks setup.
         prepareSetupDisc(ctx)
+
+        // Create into a temporary file and atomically publish it only after qemu-img succeeds.
+        // A stale temporary file is safe to replace; disk.qcow2 is never overwritten.
+        val stagingDisk = File(dir, "disk.qcow2.creating")
+        stagingDisk.delete()
+        try {
+            Engine.run(
+                Engine.proot(
+                    ctx,
+                    listOf(
+                        "qemu-img", "create", "-f", "qcow2",
+                        stagingDisk.path, "128G"
+                    ),
+                    listOf(dir.path)
+                )
+            )
+            check(stagingDisk.isFile && stagingDisk.length() > 0L) {
+                "QEMU did not create a valid temporary virtual disk."
+            }
+            check(stagingDisk.renameTo(existingDisk)) {
+                "Could not finalize the new virtual disk. The existing Windows disk was not changed."
+            }
+        } catch (e: Exception) {
+            stagingDisk.delete()
+            throw e
+        }
     }
 
     fun prepareSetupDisc(ctx: Context) {
