@@ -97,14 +97,26 @@ jobs:
 
           APK_DIR="app/build/outputs/apk/release"
 
-          if ! find "$APK_DIR" -maxdepth 1 -type f \
-            -name '*.apk' -print -quit | grep -q .; then
+          APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
             echo "ERROR: Release APK was not generated."
             exit 1
           fi
 
-          find "$APK_DIR" -maxdepth 1 -type f \
-            -name '*.apk' -exec ls -lh {} \;
+          echo "APK: $APK"
+          ls -lh "$APK"
+          sha256sum "$APK"
+
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^native-code:"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libproot.so'
+          echo "Verified: signed APK contains the ARM64 proot runtime."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
