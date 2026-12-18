@@ -143,8 +143,14 @@ jobs:
           fi
           echo "Verified: APK uses the same signing certificate as the currently installed build."
 
-          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libproot.so'
-          echo "Verified: signed APK contains the ARM64 proot runtime."
+          APK_CONTENTS="$(unzip -l "$APK")"
+          for LIB in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+            if ! printf '%s\n' "$APK_CONTENTS" | grep -q "lib/arm64-v8a/$LIB"; then
+              echo "::error::Missing required ARM64 runtime library: $LIB"
+              exit 1
+            fi
+          done
+          echo "Verified: signed APK contains all required ARM64 proot runtime libraries."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
