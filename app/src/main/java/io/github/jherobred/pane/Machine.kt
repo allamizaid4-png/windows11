@@ -82,15 +82,6 @@ fun MachineScreen(onHome: () -> Unit) {
         }
     }
 
-    LaunchedEffect(vm is VmState.Running) {
-        if (vm is VmState.Running && WindowsVm.isDiskFresh(ctx)) {
-            repeat(200) {
-                delay(1500)
-                view?.tap(Keys.ENTER)
-            }
-        }
-    }
-
     LaunchedEffect(bar, keysRow, powerMenu) {
         if (bar && !keysRow && !powerMenu) {
             delay(6000)
