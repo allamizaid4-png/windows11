@@ -73,6 +73,10 @@ object WindowsVm {
         password: String
     ) = withContext(Dispatchers.IO) {
         val dir = dir(ctx)
+        val existingDisk = File(dir, "disk.qcow2")
+        require(!existingDisk.exists()) {
+            "A Windows virtual disk already exists. Pane kept it untouched; do not reinstall over it."
+        }
         Engine.deleteTree(dir)
         File(dir, "setup").mkdirs()
 
