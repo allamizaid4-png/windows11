@@ -193,22 +193,25 @@ object WindowsVm {
             "-serial", "none",
         )
 
-        iso(ctx)?.let {
-            // Present the Windows installer as a USB CD-ROM. The tablet already has an
-            // xHCI controller, and this also gives UEFI a standard removable boot device.
-            args += listOf(
-                "-drive",
-                "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}",
-                "-device",
-                "usb-storage,drive=install,bootindex=1"
-            )
-        }
+        // Installer media is needed only until the user confirms the first Windows desktop.
+        // Removing both CD images on later boots prevents re-entering Windows Setup.
+        if (!isInstalled(ctx)) {
+            iso(ctx)?.let {
+                // Present Windows as a USB CD-ROM so UEFI can boot it as removable media.
+                args += listOf(
+                    "-drive",
+                    "if=none,id=install,format=raw,media=cdrom,readonly=on,file=${it.path}",
+                    "-device",
+                    "usb-storage,drive=install,bootindex=1"
+                )
+            }
 
-        if (File(d, "setup.iso").exists()) {
-            args += listOf(
-                "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso",
-                "-device", "usb-storage,drive=setup"
-            )
+            if (File(d, "setup.iso").exists()) {
+                args += listOf(
+                    "-drive", "if=none,id=setup,format=raw,media=cdrom,readonly=on,file=$d/setup.iso",
+                    "-device", "usb-storage,drive=setup"
+                )
+            }
         }
 
         return args
