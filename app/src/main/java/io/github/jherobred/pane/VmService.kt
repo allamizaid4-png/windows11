@@ -135,14 +135,9 @@ class VmService : Service() {
                 if (vnc.exists()) {
                     state.value = VmState.Running(System.currentTimeMillis())
                     getSystemService(NotificationManager::class.java).notify(1, notification("Windows 11 is running"))
-                    // The installer's "Press any key to boot from CD or DVD" times out in a few seconds.
-                    // Keep pressing Enter for the first 5 minutes (slow phones reach it late), only while the
-                    // disk is empty.
-                    if (fresh) repeat(200) {
-                        if (process !== p) return@thread
-                        runCatching { qmp(this, "send-key", """{"keys":[{"type":"qcode","data":"ret"}]}""") }
-                        Thread.sleep(1500)
-                    }
+                    // Do not inject repeated Enter presses. They can dismiss installer prompts,
+                    // select unintended firmware options, or interfere with the user's input.
+                    // The on-screen "Start installer" control provides an explicit recovery action.
                     return@thread
                 }
                 Thread.sleep(100)
