@@ -75,17 +75,28 @@ object WindowsVm {
         val dir = dir(ctx)
         val existingDisk = File(dir, "disk.qcow2")
         require(!existingDisk.exists()) {
-            "A Windows virtual disk already exists. Pane kept it untouched; do not reinstall over it."
+            "A Windows virtual disk already exists. Pane kept it untouched; continue the existing setup instead."
         }
-        Engine.deleteTree(dir)
-        File(dir, "setup").mkdirs()
+        require(iso.isFile && iso.canRead()) { "The Windows ISO is missing or cannot be read." }
 
-        File(dir, "setup/autounattend.xml").writeText(
+        dir.mkdirs()
+        val setupDir = File(dir, "setup")
+        if (setupDir.exists()) Engine.deleteTree(setupDir)
+        setupDir.mkdirs()
+
+        // Persist the ISO before creating the disk. If setup-disc creation is interrupted,
+        // the existing VM can still find its Windows installer on the next launch.
+        prefs(ctx).edit()
+            .putString("iso", iso.canonicalPath)
+            .putBoolean("installed", false)
+            .apply()
+
+        File(setupDir, "autounattend.xml").writeText(
             unattend(edition, user, password, language(iso.name))
         )
 
         File(Engine.root(ctx), "usr/share/qemu/edk2-arm-vars.fd")
-            .copyTo(File(dir, "vars.fd"))
+            .copyTo(File(dir, "vars.fd"), overwrite = true)
 
         Engine.run(
             Engine.proot(
@@ -99,11 +110,6 @@ object WindowsVm {
         )
 
         prepareSetupDisc(ctx)
-
-        prefs(ctx).edit()
-            .putString("iso", iso.canonicalPath)
-            .putBoolean("installed", false)
-            .apply()
     }
 
     fun prepareSetupDisc(ctx: Context) {
