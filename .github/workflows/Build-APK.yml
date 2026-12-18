@@ -3,6 +3,9 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/preserve-existing-windows-disk
 
 permissions:
   contents: read
