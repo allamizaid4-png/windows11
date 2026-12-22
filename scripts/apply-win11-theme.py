@@ -363,7 +363,7 @@ public final class UiSoundManager {
                 release = min(1.0, (count - index) / max(1, int(sample_rate * 0.025)))
                 envelope = min(attack, release)
                 value = math.sin(2.0 * math.pi * frequency * t) * envelope * 0.19
-                samples.append(struct.pack("<h", int(max(-1.0, min(1.0, value)) * 32767))
+                samples.append(struct.pack("<h", int(max(-1.0, min(1.0, value)) * 32767)))
         with wave.open(str(raw_dir / filename), "wb") as audio:
             audio.setnchannels(1)
             audio.setsampwidth(2)
