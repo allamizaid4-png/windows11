@@ -4,7 +4,14 @@ on:
   push:
     branches:
       - winlator-windows11-custom
+    paths:
+      - 'scripts/apply-win11-theme.py'
+      - '.github/workflows/build-winlator.yml'
   workflow_dispatch:
+
+concurrency:
+  group: winlator-windows11-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
