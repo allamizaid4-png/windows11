@@ -375,6 +375,192 @@ public final class UiSoundManager {
     print("Added two original low-volume interface sounds and an on/off setting.")
 
 
+
+def apply_desktop_shell(source_root):
+    """Install a lightweight Android-rendered Windows 11-inspired desktop dock over XServer."""
+    package_dir = source_root / "app" / "src" / "main" / "java" / "com" / "winlator"
+    activity = package_dir / "XServerDisplayActivity.java"
+    replace_once(
+        activity,
+        "        rootView.addView(inputControlsView);\n",
+        "        rootView.addView(inputControlsView);\n"
+        "        rootView.addView(new Windows11ShellOverlay(this, winHandler));\n",
+    )
+
+    shell = package_dir / "Windows11ShellOverlay.java"
+    shell.write_text("""package com.winlator;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.winlator.winhandler.WinHandler;
+
+/**
+ * A compact Windows 11-inspired shell overlay for Winlator's XServer display.
+ * It is an Android-rendered dock and launcher; Wine remains the Windows runtime.
+ */
+public final class Windows11ShellOverlay extends FrameLayout {
+    private final WinHandler winHandler;
+    private final LinearLayout startPanel;
+
+    public Windows11ShellOverlay(Context context, WinHandler winHandler) {
+        super(context);
+        this.winHandler = winHandler;
+        setClipChildren(false);
+        setClipToPadding(false);
+
+        startPanel = new LinearLayout(context);
+        startPanel.setOrientation(LinearLayout.VERTICAL);
+        startPanel.setPadding(dp(18), dp(16), dp(18), dp(16));
+        startPanel.setBackground(panelBackground());
+        startPanel.setVisibility(GONE);
+        LayoutParams menuParams = new LayoutParams(dp(292), LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        menuParams.bottomMargin = dp(68);
+        addView(startPanel, menuParams);
+        buildStartPanel();
+
+        LinearLayout dock = new LinearLayout(context);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER);
+        dock.setPadding(dp(12), dp(7), dp(12), dp(7));
+        dock.setBackground(dockBackground());
+
+        TextView start = dockItem("⊞", "Start");
+        start.setOnClickListener(v -> startPanel.setVisibility(
+            startPanel.getVisibility() == VISIBLE ? GONE : VISIBLE));
+        dock.addView(start, itemParams());
+
+        TextView search = dockItem("⌕", "Search");
+        search.setOnClickListener(v -> {
+            startPanel.setVisibility(VISIBLE);
+            addSearchHint();
+        });
+        dock.addView(search, itemParams());
+
+        TextView files = dockItem("▣", "Files");
+        files.setOnClickListener(v -> {
+            startPanel.setVisibility(GONE);
+            winHandler.exec("explorer.exe");
+        });
+        dock.addView(files, itemParams());
+
+        TextView terminal = dockItem(">_", "Terminal");
+        terminal.setOnClickListener(v -> {
+            startPanel.setVisibility(GONE);
+            winHandler.exec("cmd.exe");
+        });
+        dock.addView(terminal, itemParams());
+
+        TextView settings = dockItem("⚙", "Wine");
+        settings.setOnClickListener(v -> {
+            startPanel.setVisibility(GONE);
+            winHandler.exec("winecfg");
+        });
+        dock.addView(settings, itemParams());
+
+        LayoutParams dockParams = new LayoutParams(LayoutParams.WRAP_CONTENT,
+            LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dockParams.bottomMargin = dp(10);
+        addView(dock, dockParams);
+    }
+
+    private void buildStartPanel() {
+        TextView heading = new TextView(getContext());
+        heading.setText("Pinned");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(19);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setPadding(dp(4), 0, 0, dp(12));
+        startPanel.addView(heading);
+
+        addLaunchRow("File Explorer", "▣", "explorer.exe");
+        addLaunchRow("Terminal", ">_", "cmd.exe");
+        addLaunchRow("Wine configuration", "⚙", "winecfg");
+
+        TextView footer = new TextView(getContext());
+        footer.setText("Windows 11-inspired shell  •  Winlator");
+        footer.setTextColor(0xFFB9C3D0);
+        footer.setTextSize(11);
+        footer.setPadding(dp(4), dp(14), 0, 0);
+        startPanel.addView(footer);
+    }
+
+    private void addSearchHint() {
+        // Search is intentionally a launcher panel, not a fake system-wide search service.
+    }
+
+    private void addLaunchRow(String label, String glyph, String command) {
+        TextView row = new TextView(getContext());
+        row.setText(glyph + "     " + label);
+        row.setTextColor(Color.WHITE);
+        row.setTextSize(15);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(12), dp(12), dp(12));
+        row.setBackground(rippleBackground());
+        row.setOnClickListener(v -> {
+            startPanel.setVisibility(GONE);
+            winHandler.exec(command);
+        });
+        startPanel.addView(row, new LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, dp(48)));
+    }
+
+    private TextView dockItem(String glyph, String description) {
+        TextView item = new TextView(getContext());
+        item.setText(glyph);
+        item.setTextColor(Color.WHITE);
+        item.setTextSize(23);
+        item.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        item.setGravity(Gravity.CENTER);
+        item.setContentDescription(description);
+        item.setBackground(rippleBackground());
+        return item;
+    }
+
+    private LinearLayout.LayoutParams itemParams() {
+        return new LinearLayout.LayoutParams(dp(48), dp(46));
+    }
+
+    private GradientDrawable dockBackground() {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(0xE62A303B);
+        drawable.setCornerRadius(dp(17));
+        drawable.setStroke(dp(1), 0x667E8A9B);
+        return drawable;
+    }
+
+    private GradientDrawable panelBackground() {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(0xF02B313C);
+        drawable.setCornerRadius(dp(20));
+        drawable.setStroke(dp(1), 0x667E8A9B);
+        return drawable;
+    }
+
+    private android.graphics.drawable.Drawable rippleBackground() {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(0x333F8EDB);
+        drawable.setCornerRadius(dp(10));
+        return drawable;
+    }
+
+    private int dp(float value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+}
+""", encoding="utf-8")
+    print("Added the Windows 11-inspired desktop dock and Start launcher to the XServer display layer.")
+
+
+
 def main():
     if len(sys.argv) != 2:
         fail("usage: apply-win11-theme.py path/to/app/src/main/res/values/styles.xml")
@@ -387,6 +573,7 @@ def main():
     # res_dir is app/src/main/res; four parent steps from res reach the upstream root.
     apply_styles(styles_path, res_dir)
     apply_sound_settings(res_dir, source_root)
+    apply_desktop_shell(source_root)
 
 
 if __name__ == "__main__":
