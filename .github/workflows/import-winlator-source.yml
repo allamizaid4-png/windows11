@@ -100,3 +100,5 @@ jobs:
             git commit -m "Import customized Winlator 11.3 source"
             git push origin "HEAD:refs/heads/winlator-windows11-custom"
           fi
+
+# Pinned source import: brunodev85/winlator-app d8a1a25084afa1530e76cf2739b8aa730624b7f3
