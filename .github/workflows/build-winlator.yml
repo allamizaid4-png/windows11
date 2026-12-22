@@ -12,6 +12,7 @@ on:
       - 'gradle.properties'
       - 'gradlew'
       - 'scripts/apply-win11-theme.py'
+      - '.github/workflows/build-winlator.yml'
   workflow_dispatch:
 
 concurrency:
@@ -62,15 +63,52 @@ jobs:
       - name: Apply Windows 11 inspired design and sound theme
         run: python3 scripts/apply-win11-theme.py "$BUILD_ROOT/app/src/main/res/values/styles.xml"
 
-      - name: Build Winlator APK
+      - name: Build debug APK (testing only)
         working-directory: ${{ env.BUILD_ROOT }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Upload debug APK (not suitable for updating a differently signed install)
         uses: actions/upload-artifact@v4
         with:
-          name: Winlator-11.3-Windows11-Theme-debug
+          name: Winlator-11.3.2-debug-testing-only
           path: ${{ env.BUILD_ROOT }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Check release-signing secrets
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.WINLATOR_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.WINLATOR_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.WINLATOR_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.WINLATOR_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            mkdir -p "$RUNNER_TEMP/winlator-signing"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/winlator-signing/release.jks"
+            test -s "$RUNNER_TEMP/winlator-signing/release.jks"
+            echo "WINLATOR_KEYSTORE_PATH=$RUNNER_TEMP/winlator-signing/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing is not configured. Add the four WINLATOR_* repository Actions secrets to enable update-compatible release APKs."
+          fi
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.available == 'true'
+        working-directory: ${{ env.BUILD_ROOT }}
+        env:
+          WINLATOR_KEYSTORE_PASSWORD: ${{ secrets.WINLATOR_KEYSTORE_PASSWORD }}
+          WINLATOR_KEY_ALIAS: ${{ secrets.WINLATOR_KEY_ALIAS }}
+          WINLATOR_KEY_PASSWORD: ${{ secrets.WINLATOR_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload signed release APK
+        if: steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Winlator-11.3.2-release-signed
+          path: ${{ env.BUILD_ROOT }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
