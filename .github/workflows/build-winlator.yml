@@ -5,12 +5,17 @@ on:
     branches:
       - winlator-windows11-custom
     paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'gradlew'
       - 'scripts/apply-win11-theme.py'
-      - '.github/workflows/build-winlator.yml'
   workflow_dispatch:
 
 concurrency:
-  group: winlator-windows11-${{ github.ref }}
+  group: winlator-build-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -38,19 +43,27 @@ jobs:
       - name: Install Android build components
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
 
-      - name: Fetch the exact Winlator 11.3 source revision
+      - name: Prepare Winlator source
+        shell: bash
         run: |
-          mkdir upstream
-          git -C upstream init
-          git -C upstream remote add origin https://github.com/brunodev85/winlator-app.git
-          git -C upstream fetch --depth 1 origin d8a1a25084afa1530e76cf2739b8aa730624b7f3
-          git -C upstream checkout --detach FETCH_HEAD
+          if [ -f app/build.gradle ]; then
+            echo "Using the Winlator source stored in this repository."
+            echo "BUILD_ROOT=." >> "$GITHUB_ENV"
+          else
+            echo "No local Winlator source yet; fetching the pinned upstream revision."
+            mkdir upstream
+            git -C upstream init
+            git -C upstream remote add origin https://github.com/brunodev85/winlator-app.git
+            git -C upstream fetch --depth 1 origin d8a1a25084afa1530e76cf2739b8aa730624b7f3
+            git -C upstream checkout --detach FETCH_HEAD
+            echo "BUILD_ROOT=upstream" >> "$GITHUB_ENV"
+          fi
 
       - name: Apply Windows 11 inspired design and sound theme
-        run: python3 scripts/apply-win11-theme.py upstream/app/src/main/res/values/styles.xml
+        run: python3 scripts/apply-win11-theme.py "$BUILD_ROOT/app/src/main/res/values/styles.xml"
 
       - name: Build Winlator APK
-        working-directory: upstream
+        working-directory: ${{ env.BUILD_ROOT }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
@@ -59,5 +72,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Winlator-11.3-Windows11-Theme-debug
-          path: upstream/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.BUILD_ROOT }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

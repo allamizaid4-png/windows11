@@ -1,0 +1,102 @@
+name: Import Winlator 11.3 source and build
+
+on:
+  push:
+    branches:
+      - winlator-windows11-custom
+    paths:
+      - '.github/workflows/import-winlator-source.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: winlator-source-import-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  import-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out customization repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build components
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
+
+      - name: Fetch pinned Winlator source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/winlator-upstream"
+          mkdir -p "$SOURCE_DIR"
+          git -C "$SOURCE_DIR" init
+          git -C "$SOURCE_DIR" remote add origin https://github.com/brunodev85/winlator-app.git
+          git -C "$SOURCE_DIR" fetch --depth 1 origin d8a1a25084afa1530e76cf2739b8aa730624b7f3
+          git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
+          test -f "$SOURCE_DIR/app/build.gradle"
+          echo "$SOURCE_DIR"
+
+      - name: Import source while preserving this project's files
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/winlator-upstream"
+          CUSTOM_SCRIPT="$RUNNER_TEMP/apply-win11-theme.py"
+          cp scripts/apply-win11-theme.py "$CUSTOM_SCRIPT"
+
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='README.md' \
+            --exclude='LICENSE' \
+            --exclude='.gitignore' \
+            "$SOURCE_DIR/" ./
+
+          mkdir -p scripts
+          cp "$CUSTOM_SCRIPT" scripts/apply-win11-theme.py
+          printf '%s\n' 'Winlator upstream: brunodev85/winlator-app' 'Commit: d8a1a25084afa1530e76cf2739b8aa730624b7f3' > WINLATOR_SOURCE_REVISION.txt
+
+      - name: Apply Windows 11 inspired design and sound theme
+        run: python3 scripts/apply-win11-theme.py app/src/main/res/values/styles.xml
+
+      - name: Build imported Winlator APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Winlator-11.3-Windows11-Theme-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Commit imported and customized Winlator source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The imported source is already current."
+          else
+            git commit -m "Import customized Winlator 11.3 source"
+            git push origin "HEAD:refs/heads/winlator-windows11-custom"
+          fi
