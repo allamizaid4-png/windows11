@@ -670,6 +670,244 @@ public final class Windows11ShellOverlay extends FrameLayout {
 
 
 
+
+
+def polish_desktop_shell(source_root):
+    """Polish the overlay lifecycle, responsive Start menu, and Back handling."""
+    package_dir = source_root / "app" / "src" / "main" / "java" / "com" / "winlator"
+    shell_path = package_dir / "Windows11ShellOverlay.java"
+    activity_path = package_dir / "XServerDisplayActivity.java"
+
+    def replace_method(path, start_marker, end_marker, replacement):
+        content = path.read_text(encoding="utf-8")
+        start = content.find(start_marker)
+        if start < 0:
+            fail(f"Could not find method start in {path}: {start_marker}")
+        end = content.find(end_marker, start + len(start_marker))
+        if end < 0:
+            fail(f"Could not find method boundary in {path}: {end_marker}")
+        content = content[:start] + replacement + content[end:]
+        path.write_text(content, encoding="utf-8")
+
+    replace_once(
+        shell_path,
+        "import android.widget.LinearLayout;\n",
+        "import android.widget.LinearLayout;\nimport android.widget.ScrollView;\n",
+    )
+    replace_once(
+        shell_path,
+        "    private final ArrayList<View> launchRows = new ArrayList<>();\n",
+        "    private final ArrayList<View> launchRows = new ArrayList<>();\n"
+        "    private LinearLayout launchList;\n"
+        "    private TextView emptyResults;\n"
+        "    private LinearLayout quickSettingsPanel;\n"
+        "    private Runnable quickSettingsDismiss;\n",
+    )
+    replace_once(
+        shell_path,
+        "        LayoutParams menuParams = new LayoutParams(dp(292), LayoutParams.WRAP_CONTENT,\n"
+        "            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);\n",
+        "        int availableHeight = getResources().getDisplayMetrics().heightPixels - dp(104);\n"
+        "        int menuHeight = Math.min(dp(420), Math.max(dp(250), availableHeight));\n"
+        "        LayoutParams menuParams = new LayoutParams(dp(320), menuHeight,\n"
+        "            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);\n",
+    )
+    replace_once(
+        shell_path,
+        "                String query = s.toString().trim().toLowerCase(Locale.ROOT);\n"
+        "                for (View row : launchRows) {\n"
+        "                    String label = String.valueOf(row.getTag()).toLowerCase(Locale.ROOT);\n"
+        "                    row.setVisibility(query.isEmpty() || label.contains(query) ? VISIBLE : GONE);\n"
+        "                }\n",
+        "                String query = s.toString().trim().toLowerCase(Locale.ROOT);\n"
+        "                int visibleCount = 0;\n"
+        "                for (View row : launchRows) {\n"
+        "                    String label = String.valueOf(row.getTag()).toLowerCase(Locale.ROOT);\n"
+        "                    boolean matches = query.isEmpty() || label.contains(query);\n"
+        "                    row.setVisibility(matches ? VISIBLE : GONE);\n"
+        "                    if (matches) visibleCount++;\n"
+        "                }\n"
+        "                if (emptyResults != null) {\n"
+        "                    emptyResults.setVisibility(query.isEmpty() || visibleCount > 0 ? GONE : VISIBLE);\n"
+        "                }\n",
+    )
+
+    replace_method(
+        shell_path,
+        "    private void showQuickSettings() {\n",
+        "    private void addQuickAction(",
+        """    private void showQuickSettings() {
+        startPanel.setVisibility(GONE);
+        if (quickSettingsPanel != null) {
+            dismissQuickSettings();
+            return;
+        }
+
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        panel.setBackground(panelBackground());
+        panel.setClickable(true);
+        quickSettingsPanel = panel;
+
+        TextView title = new TextView(getContext());
+        title.setText("Quick tools");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(18);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        panel.addView(title);
+
+        addQuickAction(panel, "Display and resolution", "winecfg");
+        addQuickAction(panel, "File manager", "explorer.exe");
+        addQuickAction(panel, "Terminal", "cmd.exe");
+        addQuickAction(panel, "Task Manager", "taskmgr.exe");
+        addQuickAction(panel, "Control Panel", "control.exe");
+
+        LayoutParams params = new LayoutParams(dp(280), LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM | Gravity.END);
+        params.bottomMargin = dp(68);
+        params.rightMargin = dp(12);
+        addView(panel, params);
+        panel.setOnClickListener(v -> dismissQuickSettings());
+
+        quickSettingsDismiss = this::dismissQuickSettings;
+        clockHandler.postDelayed(quickSettingsDismiss, 15000);
+    }
+
+    private void dismissQuickSettings() {
+        if (quickSettingsDismiss != null) {
+            clockHandler.removeCallbacks(quickSettingsDismiss);
+            quickSettingsDismiss = null;
+        }
+        if (quickSettingsPanel != null) {
+            if (quickSettingsPanel.getParent() == this) removeView(quickSettingsPanel);
+            quickSettingsPanel = null;
+        }
+    }
+
+""",
+    )
+
+    replace_method(
+        shell_path,
+        "    private void buildStartPanel() {\n",
+        "    private void addLaunchRow(",
+        """    private void buildStartPanel() {
+        ScrollView scrollView = new ScrollView(getContext());
+        scrollView.setFillViewport(true);
+        launchList = new LinearLayout(getContext());
+        launchList.setOrientation(LinearLayout.VERTICAL);
+        scrollView.addView(launchList);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, 0, 1.0f);
+        scrollParams.topMargin = dp(10);
+        startPanel.addView(scrollView, scrollParams);
+
+        TextView heading = new TextView(getContext());
+        heading.setText("Pinned apps");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(19);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setPadding(dp(4), 0, 0, dp(12));
+        launchList.addView(heading);
+
+        addLaunchRow("File Explorer", "▣", "explorer.exe");
+        addLaunchRow("Terminal", ">_", "cmd.exe");
+        addLaunchRow("Wine configuration", "⚙", "winecfg");
+        addLaunchRow("Task Manager", "▤", "taskmgr.exe");
+        addLaunchRow("Notepad", "▤", "notepad.exe");
+        addLaunchRow("Registry Editor", "⚙", "regedit.exe");
+        addLaunchRow("Control Panel", "▦", "control.exe");
+
+        emptyResults = new TextView(getContext());
+        emptyResults.setText("No apps found");
+        emptyResults.setTextColor(0xFFB9C3D0);
+        emptyResults.setTextSize(14);
+        emptyResults.setGravity(Gravity.CENTER);
+        emptyResults.setPadding(dp(8), dp(20), dp(8), dp(20));
+        emptyResults.setVisibility(GONE);
+        launchList.addView(emptyResults);
+
+        TextView footer = new TextView(getContext());
+        footer.setText("Windows 11-inspired shell  •  Winlator");
+        footer.setTextColor(0xFFB9C3D0);
+        footer.setTextSize(11);
+        footer.setPadding(dp(4), dp(14), 0, 0);
+        launchList.addView(footer);
+    }
+
+""",
+    )
+
+    replace_once(
+        shell_path,
+        "        startPanel.addView(row, new LinearLayout.LayoutParams(\n"
+        "            LayoutParams.MATCH_PARENT, dp(48)));\n",
+        "        launchList.addView(row, new LinearLayout.LayoutParams(\n"
+        "            LayoutParams.MATCH_PARENT, dp(48)));\n",
+    )
+    replace_once(
+        shell_path,
+        "        action.setOnClickListener(v -> {\n"
+        "            removeView(panel);\n"
+        "            winHandler.exec(command);\n"
+        "        });\n",
+        "        action.setOnClickListener(v -> {\n"
+        "            dismissQuickSettings();\n"
+        "            winHandler.exec(command);\n"
+        "        });\n",
+    )
+
+    # Let Android Back close the custom panels before Winlator opens its drawer.
+    replace_once(
+        activity_path,
+        "    private InputControlsView inputControlsView;\n",
+        "    private InputControlsView inputControlsView;\n"
+        "    private Windows11ShellOverlay windows11ShellOverlay;\n",
+    )
+    replace_once(
+        activity_path,
+        "        rootView.addView(new Windows11ShellOverlay(this, winHandler));\n",
+        "        windows11ShellOverlay = new Windows11ShellOverlay(this, winHandler);\n"
+        "        rootView.addView(windows11ShellOverlay);\n",
+    )
+    replace_once(
+        activity_path,
+        "    public void onBackPressed() {\n"
+        "        if (environment != null) {\n",
+        "    public void onBackPressed() {\n"
+        "        if (windows11ShellOverlay != null && windows11ShellOverlay.closePanels()) return;\n"
+        "        if (environment != null) {\n",
+    )
+    replace_once(
+        shell_path,
+        "    private void addQuickAction(LinearLayout panel, String label, String command) {\n",
+        """    public boolean closePanels() {
+        boolean wasOpen = startPanel.getVisibility() == VISIBLE || quickSettingsPanel != null;
+        if (startPanel.getVisibility() == VISIBLE) {
+            startPanel.setVisibility(GONE);
+            searchBox.clearFocus();
+            InputMethodManager keyboard = (InputMethodManager)getContext()
+                .getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
+        }
+        dismissQuickSettings();
+        return wasOpen;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        clockHandler.removeCallbacks(clockTick);
+        dismissQuickSettings();
+        super.onDetachedFromWindow();
+    }
+
+    private void addQuickAction(LinearLayout panel, String label, String command) {
+""",
+    )
+    print("Polished Start scrolling/search, Quick tools lifecycle, and Android Back handling.")
+
+
 def main():
     if len(sys.argv) != 2:
         fail("usage: apply-win11-theme.py path/to/app/src/main/res/values/styles.xml")
@@ -683,6 +921,7 @@ def main():
     apply_styles(styles_path, res_dir)
     apply_sound_settings(res_dir, source_root)
     apply_desktop_shell(source_root)
+    polish_desktop_shell(source_root)
 
 
 if __name__ == "__main__":
