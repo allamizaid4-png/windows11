@@ -1,6 +1,7 @@
 package com.winlator;
 
 import android.content.Context;
+import androidx.preference.PreferenceManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -29,6 +30,7 @@ import com.winlator.winhandler.WinHandler;
  */
 public final class Windows11ShellOverlay extends FrameLayout {
     private final WinHandler winHandler;
+    private final boolean lightTheme;
     private final LinearLayout startPanel;
     private final EditText searchBox;
     private final ArrayList<View> launchRows = new ArrayList<>();
@@ -52,6 +54,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
     public Windows11ShellOverlay(Context context, WinHandler winHandler) {
         super(context);
         this.winHandler = winHandler;
+        this.lightTheme = PreferenceManager.getDefaultSharedPreferences(context).getBoolean("win11_light_theme", true);
         setClipChildren(false);
         setClipToPadding(false);
 
@@ -59,12 +62,13 @@ public final class Windows11ShellOverlay extends FrameLayout {
         startPanel.setOrientation(LinearLayout.VERTICAL);
         startPanel.setPadding(dp(18), dp(16), dp(18), dp(16));
         startPanel.setBackground(panelBackground());
+        startPanel.setElevation(dp(18));
         startPanel.setVisibility(GONE);
         searchBox = new EditText(context);
         searchBox.setSingleLine(true);
         searchBox.setTextSize(14);
-        searchBox.setTextColor(Color.WHITE);
-        searchBox.setHintTextColor(0xFFB9C3D0);
+        searchBox.setTextColor(primaryText());
+        searchBox.setHintTextColor(secondaryText());
         searchBox.setHint("Search apps");
         searchBox.setPadding(dp(12), dp(8), dp(12), dp(8));
         searchBox.setBackground(rippleBackground());
@@ -100,6 +104,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
         dock.setGravity(Gravity.CENTER);
         dock.setPadding(dp(12), dp(7), dp(12), dp(7));
         dock.setBackground(dockBackground());
+        dock.setElevation(dp(12));
 
         TextView start = dockItem("⊞", "Start");
         start.setOnClickListener(v -> startPanel.setVisibility(
@@ -142,7 +147,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
         dock.addView(tray, itemParams());
 
         clockView = new TextView(context);
-        clockView.setTextColor(Color.WHITE);
+        clockView.setTextColor(primaryText());
         clockView.setTextSize(10);
         clockView.setGravity(Gravity.CENTER);
         clockView.setPadding(dp(5), 0, dp(5), 0);
@@ -167,12 +172,13 @@ public final class Windows11ShellOverlay extends FrameLayout {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(14), dp(16), dp(14));
         panel.setBackground(panelBackground());
+        panel.setElevation(dp(18));
         panel.setClickable(true);
         quickSettingsPanel = panel;
 
         TextView title = new TextView(getContext());
         title.setText("Quick tools");
-        title.setTextColor(Color.WHITE);
+        title.setTextColor(primaryText());
         title.setTextSize(18);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         panel.addView(title);
@@ -228,7 +234,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
     private void addQuickAction(LinearLayout panel, String label, String command) {
         TextView action = new TextView(getContext());
         action.setText(label);
-        action.setTextColor(Color.WHITE);
+        action.setTextColor(primaryText());
         action.setTextSize(14);
         action.setGravity(Gravity.CENTER_VERTICAL);
         action.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -256,7 +262,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
 
         TextView heading = new TextView(getContext());
         heading.setText("Pinned apps");
-        heading.setTextColor(Color.WHITE);
+        heading.setTextColor(primaryText());
         heading.setTextSize(19);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setPadding(dp(4), 0, 0, dp(12));
@@ -272,7 +278,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
 
         emptyResults = new TextView(getContext());
         emptyResults.setText("No apps found");
-        emptyResults.setTextColor(0xFFB9C3D0);
+        emptyResults.setTextColor(secondaryText());
         emptyResults.setTextSize(14);
         emptyResults.setGravity(Gravity.CENTER);
         emptyResults.setPadding(dp(8), dp(20), dp(8), dp(20));
@@ -281,7 +287,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
 
         TextView footer = new TextView(getContext());
         footer.setText("Windows 11-inspired shell  •  Winlator");
-        footer.setTextColor(0xFFB9C3D0);
+        footer.setTextColor(secondaryText());
         footer.setTextSize(11);
         footer.setPadding(dp(4), dp(14), 0, 0);
         launchList.addView(footer);
@@ -291,7 +297,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
         TextView row = new TextView(getContext());
         row.setText(glyph + "     " + label);
         row.setTag(label);
-        row.setTextColor(Color.WHITE);
+        row.setTextColor(primaryText());
         row.setTextSize(15);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -308,7 +314,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
     private TextView dockItem(String glyph, String description) {
         TextView item = new TextView(getContext());
         item.setText(glyph);
-        item.setTextColor(Color.WHITE);
+        item.setTextColor(primaryText());
         item.setTextSize(23);
         item.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         item.setGravity(Gravity.CENTER);
@@ -323,26 +329,30 @@ public final class Windows11ShellOverlay extends FrameLayout {
 
     private GradientDrawable dockBackground() {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(0xE62A303B);
+        drawable.setColor(lightTheme ? 0xE6F3F3F3 : 0xE62A303B);
         drawable.setCornerRadius(dp(17));
-        drawable.setStroke(dp(1), 0x667E8A9B);
+        drawable.setStroke(dp(1), lightTheme ? 0xFFD0D0D0 : 0x667E8A9B);
         return drawable;
     }
 
     private GradientDrawable panelBackground() {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(0xF02B313C);
+        drawable.setColor(lightTheme ? 0xF0FFFFFF : 0xF02B313C);
         drawable.setCornerRadius(dp(20));
-        drawable.setStroke(dp(1), 0x667E8A9B);
+        drawable.setStroke(dp(1), lightTheme ? 0xFFD6D6D6 : 0x667E8A9B);
         return drawable;
     }
 
     private android.graphics.drawable.Drawable rippleBackground() {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(0x333F8EDB);
+        drawable.setColor(lightTheme ? 0xFFE8F2FC : 0x333F8EDB);
         drawable.setCornerRadius(dp(10));
         return drawable;
     }
+
+    private int primaryText() { return lightTheme ? 0xFF1B1B1B : Color.WHITE; }
+
+    private int secondaryText() { return lightTheme ? 0xFF606060 : 0xFFB9C3D0; }
 
     private int dp(float value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
