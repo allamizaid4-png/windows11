@@ -1,0 +1,7 @@
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/include/adrenotools/bcenabler.h
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/include/adrenotools/driver.h
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/include/adrenotools/priv.h
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/src/hook/hook_impl.h
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/src/hook/hook_impl_params.h
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/lib/linkernsbypass/android_linker_ns.h
+/home/runner/work/windows11/windows11/app/src/main/cpp/libadrenotools/lib/linkernsbypass/elf_soname_patcher.h
