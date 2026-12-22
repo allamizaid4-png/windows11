@@ -380,12 +380,14 @@ def apply_desktop_shell(source_root):
     """Install a lightweight Android-rendered Windows 11-inspired desktop dock over XServer."""
     package_dir = source_root / "app" / "src" / "main" / "java" / "com" / "winlator"
     activity = package_dir / "XServerDisplayActivity.java"
-    replace_once(
-        activity,
-        "        rootView.addView(inputControlsView);\n",
-        "        rootView.addView(inputControlsView);\n"
-        "        rootView.addView(new Windows11ShellOverlay(this, winHandler));\n",
-    )
+    activity_content = activity.read_text(encoding="utf-8")
+    if "new Windows11ShellOverlay(this, winHandler)" not in activity_content:
+        replace_once(
+            activity,
+            "        rootView.addView(inputControlsView);\n",
+            "        rootView.addView(inputControlsView);\n"
+            "        rootView.addView(new Windows11ShellOverlay(this, winHandler));\n",
+        )
 
     shell = package_dir / "Windows11ShellOverlay.java"
     if not shell.exists():
