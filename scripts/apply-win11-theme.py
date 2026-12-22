@@ -388,7 +388,8 @@ def apply_desktop_shell(source_root):
     )
 
     shell = package_dir / "Windows11ShellOverlay.java"
-    shell.write_text("""package com.winlator;
+    if not shell.exists():
+        shell.write_text("""package com.winlator;
 
 import android.content.Context;
 import android.graphics.Color;
@@ -665,7 +666,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 }
-""", encoding="utf-8")
+        """, encoding="utf-8")
     print("Added the Windows 11-inspired desktop dock and Start launcher to the XServer display layer.")
 
 
