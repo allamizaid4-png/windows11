@@ -1,6 +1,6 @@
 # Winlator — Windows 11-inspired edition
 
-This repository contains the customization scripts and, after the source-import workflow completes, the modified **Winlator 11.3** Android source.
+This repository contains the imported and customized **Winlator 11.3** Android source, based on upstream commit `d8a1a25084afa1530e76cf2739b8aa730624b7f3`.
 
 It is not a Windows 11 installation or a replacement for the Wine runtime. Windows applications continue to run through Wine inside Winlator containers.
 
@@ -8,19 +8,24 @@ It is not a Windows 11 installation or a replacement for the Wine runtime. Windo
 
 - Fluent-inspired light and dark application palettes, rounded controls, and a refreshed navigation surface.
 - Optional original interface click and drawer sounds, with an on/off setting.
-- A desktop dock layered over the XServer display.
+- A centered desktop dock layered over the XServer display.
 - A Start-style launcher with searchable pinned shortcuts, a scrollable list, and a no-results message.
 - Date/time display, a Quick tools panel, and Android Back handling for the overlay.
 
-## Source import and build
+## Source layout
 
-The source is pinned to Winlator 11.3 commit `d8a1a25084afa1530e76cf2739b8aa730624b7f3`.
+The Winlator 11.3 source is stored in this repository at its root. `WINLATOR_SOURCE_REVISION.txt` records the exact upstream source commit.
 
-The **Import Winlator 11.3 source and build** workflow fetches that exact revision, copies its source into this repository while preserving the customization scripts and project workflows, applies the Windows 11-inspired changes, builds the APK, and commits the imported source to `winlator-windows11-custom`.
+- `app/`, `gradle/`, `gradlew`, and the Gradle build files are the imported Winlator project.
+- `scripts/apply-win11-theme.py` applies the Android theme, sounds, and desktop overlay during the build.
+- `.github/workflows/import-winlator-source.yml` documents and automates the pinned source-import process.
+- `.github/workflows/build-winlator.yml` builds the source stored in this repository.
 
-After import, the **Build Winlator - Windows 11 theme** workflow builds from the source stored in this repository. Before the import is complete, it can still fetch the same pinned source as a fallback.
+## Build and APK
 
-To obtain the APK, open the **Actions** tab, select the latest successful build, and download the `Winlator-11.3-Windows11-Theme-debug` artifact ZIP. Extract the APK from the ZIP.
+Open the **Actions** tab and run **Build Winlator - Windows 11 theme**, or push source changes to the `winlator-windows11-custom` branch. The workflow builds the debug APK and uploads it as `Winlator-11.3-Windows11-Theme-debug`.
+
+To obtain the APK, open the latest successful build, download its artifact ZIP, and extract the APK.
 
 ## Important limitations
 
