@@ -8,15 +8,41 @@ android {
         applicationId 'com.winlator'
         minSdkVersion 26
         targetSdkVersion 28
-        versionCode 35
-        versionName "11.3.1"
+        versionCode 36
+        versionName "11.3.2"
+    }
+
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv("WINLATOR_KEYSTORE_PATH")
+            def keystorePasswordValue = System.getenv("WINLATOR_KEYSTORE_PASSWORD")
+            def keyAliasValue = System.getenv("WINLATOR_KEY_ALIAS")
+            def keyPasswordValue = System.getenv("WINLATOR_KEY_PASSWORD")
+            if (keystorePath && keystorePasswordValue && keyAliasValue && keyPasswordValue) {
+                storeFile file(keystorePath)
+                storePassword keystorePasswordValue
+                keyAlias keyAliasValue
+                keyPassword keyPasswordValue
+            }
+        }
     }
 
     buildTypes {
         debug {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-
+            ndk {
+                abiFilters 'arm64-v8a'
+            }
+        }
+        release {
+            minifyEnabled false
+            if (System.getenv("WINLATOR_KEYSTORE_PATH") &&
+                System.getenv("WINLATOR_KEYSTORE_PASSWORD") &&
+                System.getenv("WINLATOR_KEY_ALIAS") &&
+                System.getenv("WINLATOR_KEY_PASSWORD")) {
+                signingConfig signingConfigs.release
+            }
             ndk {
                 abiFilters 'arm64-v8a'
             }
