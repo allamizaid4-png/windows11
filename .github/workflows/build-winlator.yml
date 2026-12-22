@@ -1,0 +1,54 @@
+name: Build Winlator - Windows 11 theme
+
+on:
+  push:
+    branches:
+      - winlator-windows11-custom
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out customization repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
+
+      - name: Fetch the exact Winlator 11.3 source revision
+        run: |
+          mkdir upstream
+          git -C upstream init
+          git -C upstream remote add origin https://github.com/brunodev85/winlator-app.git
+          git -C upstream fetch --depth 1 origin d8a1a25084afa1530e76cf2739b8aa730624b7f3
+          git -C upstream checkout --detach FETCH_HEAD
+
+      - name: Apply Windows 11-inspired app palette
+        run: python3 scripts/apply-win11-theme.py upstream/app/src/main/res/values/styles.xml
+
+      - name: Build Winlator APK
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Winlator-11.3-Windows11-Theme-debug
+          path: upstream/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
