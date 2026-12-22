@@ -25,9 +25,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android build components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
 
       - name: Fetch the exact Winlator 11.3 source revision
         run: |
@@ -37,7 +39,7 @@ jobs:
           git -C upstream fetch --depth 1 origin d8a1a25084afa1530e76cf2739b8aa730624b7f3
           git -C upstream checkout --detach FETCH_HEAD
 
-      - name: Apply Windows 11-inspired app palette
+      - name: Apply Windows 11 inspired design and sound theme
         run: python3 scripts/apply-win11-theme.py upstream/app/src/main/res/values/styles.xml
 
       - name: Build Winlator APK
