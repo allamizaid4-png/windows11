@@ -394,11 +394,18 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Locale;
 
 import com.winlator.winhandler.WinHandler;
 
@@ -409,6 +416,8 @@ import com.winlator.winhandler.WinHandler;
 public final class Windows11ShellOverlay extends FrameLayout {
     private final WinHandler winHandler;
     private final LinearLayout startPanel;
+    private final EditText searchBox;
+    private final ArrayList<View> launchRows = new ArrayList<>();
 
     public Windows11ShellOverlay(Context context, WinHandler winHandler) {
         super(context);
@@ -421,6 +430,27 @@ public final class Windows11ShellOverlay extends FrameLayout {
         startPanel.setPadding(dp(18), dp(16), dp(18), dp(16));
         startPanel.setBackground(panelBackground());
         startPanel.setVisibility(GONE);
+        searchBox = new EditText(context);
+        searchBox.setSingleLine(true);
+        searchBox.setTextSize(14);
+        searchBox.setTextColor(Color.WHITE);
+        searchBox.setHintTextColor(0xFFB9C3D0);
+        searchBox.setHint("Search apps");
+        searchBox.setPadding(dp(12), dp(8), dp(12), dp(8));
+        searchBox.setBackground(rippleBackground());
+        startPanel.addView(searchBox, new LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, dp(44)));
+        searchBox.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s.toString().trim().toLowerCase(Locale.ROOT);
+                for (View row : launchRows) {
+                    String label = String.valueOf(row.getTag()).toLowerCase(Locale.ROOT);
+                    row.setVisibility(query.isEmpty() || label.contains(query) ? VISIBLE : GONE);
+                }
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
         LayoutParams menuParams = new LayoutParams(dp(292), LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         menuParams.bottomMargin = dp(68);
@@ -441,7 +471,10 @@ public final class Windows11ShellOverlay extends FrameLayout {
         TextView search = dockItem("⌕", "Search");
         search.setOnClickListener(v -> {
             startPanel.setVisibility(VISIBLE);
-            addSearchHint();
+            searchBox.requestFocus();
+            InputMethodManager keyboard = (InputMethodManager)getContext()
+                .getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.showSoftInput(searchBox, InputMethodManager.SHOW_IMPLICIT);
         });
         dock.addView(search, itemParams());
 
@@ -484,6 +517,9 @@ public final class Windows11ShellOverlay extends FrameLayout {
         addLaunchRow("File Explorer", "▣", "explorer.exe");
         addLaunchRow("Terminal", ">_", "cmd.exe");
         addLaunchRow("Wine configuration", "⚙", "winecfg");
+        addLaunchRow("Task Manager", "▤", "taskmgr.exe");
+        addLaunchRow("Notepad", "▤", "notepad.exe");
+        addLaunchRow("Registry Editor", "⚙", "regedit.exe");
 
         TextView footer = new TextView(getContext());
         footer.setText("Windows 11-inspired shell  •  Winlator");
@@ -493,13 +529,10 @@ public final class Windows11ShellOverlay extends FrameLayout {
         startPanel.addView(footer);
     }
 
-    private void addSearchHint() {
-        // Search is intentionally a launcher panel, not a fake system-wide search service.
-    }
-
     private void addLaunchRow(String label, String glyph, String command) {
         TextView row = new TextView(getContext());
         row.setText(glyph + "     " + label);
+        row.setTag(label);
         row.setTextColor(Color.WHITE);
         row.setTextSize(15);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -511,6 +544,7 @@ public final class Windows11ShellOverlay extends FrameLayout {
         });
         startPanel.addView(row, new LinearLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, dp(48)));
+        launchRows.add(row);
     }
 
     private TextView dockItem(String glyph, String description) {
