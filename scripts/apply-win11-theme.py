@@ -33,8 +33,11 @@ def write_xml(path, root):
 def replace_once(path, old, new):
     content = path.read_text(encoding="utf-8")
     count = content.count(old)
+    if count == 0 and new in content:
+        # The desired patch is already present; make the build script repeatable.
+        return
     if count != 1:
-        fail(f"Expected exactly one patch anchor in {path}, found {count}: {old[:90]!r}")
+        fail(f"Expected one patch anchor (or an already-applied patch) in {path}, found {count}: {old[:90]!r}")
     path.write_text(content.replace(old, new, 1), encoding="utf-8")
 
 
