@@ -399,8 +399,11 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.EditText;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -418,6 +421,18 @@ public final class Windows11ShellOverlay extends FrameLayout {
     private final LinearLayout startPanel;
     private final EditText searchBox;
     private final ArrayList<View> launchRows = new ArrayList<>();
+    private final Handler clockHandler = new Handler(Looper.getMainLooper());
+    private TextView clockView;
+    private final Runnable clockTick = new Runnable() {
+        @Override public void run() {
+            if (clockView != null) {
+                String time = new SimpleDateFormat("h:mm a", Locale.getDefault()).format(new Date());
+                String date = new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(new Date());
+                clockView.setText(time + "\\n" + date);
+            }
+            clockHandler.postDelayed(this, 30000);
+        }
+    };
 
     public Windows11ShellOverlay(Context context, WinHandler winHandler) {
         super(context);
@@ -499,10 +514,70 @@ public final class Windows11ShellOverlay extends FrameLayout {
         });
         dock.addView(settings, itemParams());
 
+        TextView tray = dockItem("⌃", "Quick settings");
+        tray.setOnClickListener(v -> showQuickSettings());
+        dock.addView(tray, itemParams());
+
+        clockView = new TextView(context);
+        clockView.setTextColor(Color.WHITE);
+        clockView.setTextSize(10);
+        clockView.setGravity(Gravity.CENTER);
+        clockView.setPadding(dp(5), 0, dp(5), 0);
+        clockView.setContentDescription("Date and time");
+        dock.addView(clockView, new LinearLayout.LayoutParams(dp(76), dp(46)));
+        clockHandler.post(clockTick);
+
         LayoutParams dockParams = new LayoutParams(LayoutParams.WRAP_CONTENT,
             LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         dockParams.bottomMargin = dp(10);
         addView(dock, dockParams);
+    }
+
+    private void showQuickSettings() {
+        startPanel.setVisibility(GONE);
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        panel.setBackground(panelBackground());
+
+        TextView title = new TextView(getContext());
+        title.setText("Quick settings");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(18);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        panel.addView(title);
+
+        addQuickAction(panel, "Display and resolution", "winecfg");
+        addQuickAction(panel, "File manager", "explorer.exe");
+        addQuickAction(panel, "Terminal", "cmd.exe");
+
+        LayoutParams params = new LayoutParams(dp(280), LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM | Gravity.END);
+        params.bottomMargin = dp(68);
+        params.rightMargin = dp(12);
+        addView(panel, params);
+        panel.setOnClickListener(v -> removeView(panel));
+        panel.postDelayed(() -> {
+            if (panel.getParent() == this) removeView(panel);
+        }, 10000);
+    }
+
+    private void addQuickAction(LinearLayout panel, String label, String command) {
+        TextView action = new TextView(getContext());
+        action.setText(label);
+        action.setTextColor(Color.WHITE);
+        action.setTextSize(14);
+        action.setGravity(Gravity.CENTER_VERTICAL);
+        action.setPadding(dp(12), dp(10), dp(12), dp(10));
+        action.setBackground(rippleBackground());
+        action.setOnClickListener(v -> {
+            removeView(panel);
+            winHandler.exec(command);
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, dp(44));
+        params.topMargin = dp(6);
+        panel.addView(action, params);
     }
 
     private void buildStartPanel() {
