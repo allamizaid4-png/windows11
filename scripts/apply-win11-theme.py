@@ -216,11 +216,13 @@ def apply_styles(styles_path, res_dir):
 
 def apply_sound_settings(res_dir, source_root):
     strings_path = res_dir / "values" / "strings.xml"
-    replace_once(
-        strings_path,
-        "</resources>",
-        '    <string name="enable_ui_sounds">Enable Windows-style interface sounds</string>\n</resources>',
-    )
+    strings_content = strings_path.read_text(encoding="utf-8")
+    if 'name="enable_ui_sounds"' not in strings_content:
+        replace_once(
+            strings_path,
+            "</resources>",
+            '    <string name="enable_ui_sounds">Enable Windows-style interface sounds</string>\n</resources>',
+        )
 
     settings_layout = res_dir / "layout" / "settings_fragment.xml"
     checkbox = """                    <CheckBox
@@ -230,22 +232,26 @@ def apply_sound_settings(res_dir, source_root):
                         android:text="@string/enable_ui_sounds"
                         android:layout_marginTop="8dp" />
 """
-    replace_once(settings_layout, "                    </RadioGroup>\n", "                    </RadioGroup>\n\n" + checkbox)
+    settings_content = settings_layout.read_text(encoding="utf-8")
+    if 'android:id="@+id/CBEnableUiSounds"' not in settings_content:
+        replace_once(settings_layout, "                    </RadioGroup>\n", "                    </RadioGroup>\n\n" + checkbox)
 
     settings_java = source_root / "app" / "src" / "main" / "java" / "com" / "winlator" / "SettingsFragment.java"
-    replace_once(
-        settings_java,
-        "        rgAppTheme.check(oldAppThemeId);\n",
-        "        rgAppTheme.check(oldAppThemeId);\n"
-        "        final CheckBox cbEnableUiSounds = view.findViewById(R.id.CBEnableUiSounds);\n"
-        '        cbEnableUiSounds.setChecked(preferences.getBoolean("enable_ui_sounds", true));\n',
-    )
-    replace_once(
-        settings_java,
-        '            editor.putBoolean("save_mem_on_run_from_steam", cbSaveMemOnRunFromSteam.isChecked());\n',
-        '            editor.putBoolean("save_mem_on_run_from_steam", cbSaveMemOnRunFromSteam.isChecked());\n'
-        '            editor.putBoolean("enable_ui_sounds", cbEnableUiSounds.isChecked());\n',
-    )
+    settings_java_content = settings_java.read_text(encoding="utf-8")
+    if "cbEnableUiSounds" not in settings_java_content:
+        replace_once(
+            settings_java,
+            "        rgAppTheme.check(oldAppThemeId);\n",
+            "        rgAppTheme.check(oldAppThemeId);\n"
+            "        final CheckBox cbEnableUiSounds = view.findViewById(R.id.CBEnableUiSounds);\n"
+            '        cbEnableUiSounds.setChecked(preferences.getBoolean("enable_ui_sounds", true));\n',
+        )
+        replace_once(
+            settings_java,
+            '            editor.putBoolean("save_mem_on_run_from_steam", cbSaveMemOnRunFromSteam.isChecked());\n',
+            '            editor.putBoolean("save_mem_on_run_from_steam", cbSaveMemOnRunFromSteam.isChecked());\n'
+            '            editor.putBoolean("enable_ui_sounds", cbEnableUiSounds.isChecked());\n',
+        )
     replace_once(
         settings_java,
         '        view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {\n',
